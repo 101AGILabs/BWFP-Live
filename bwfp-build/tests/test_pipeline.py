@@ -147,7 +147,7 @@ def test_identity_grows_after_a_run():
     assert result.growth_count == 1, result
     assert len(result.growth_log) == 1, result
     assert result.growth_log[0]["run"] == 1, result
-    assert "three identities" in result.growth_log[0]["request"], result
+    assert result.growth_log[0] == {"run": 1}, result
 
 
 def test_identity_grows_again_on_second_run():

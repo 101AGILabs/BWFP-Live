@@ -31,12 +31,13 @@ number is never presented as more than it is.
 
 import os
 
+from .api_keys import check_api_key
 from .groq_brain import MODEL, ask_groq, groq_configured
 from .pipeline import BWFP
 
 AGENT = "BWFP"
 PROVIDER = "101 AGI Labs"
-VERSION = "bwfp-build-2026-11-25"
+VERSION = "bwfp-build-2026-11-28-keys"
 SCOPE = (
     "contained agentic system — six layers, five brains, two ROMs, "
     "moat, mirror; four resolves, two mirror passes; answers only "
@@ -118,7 +119,6 @@ def task_payload(request_text: str) -> dict:
         "why": result.why,
         "identity": result.identity,
         "growth_count": result.growth_count,
-        "growth_log": result.growth_log,
         "failure_flags": _failure_flags_json(result),
         "halted_at": result.halted_at or "",
         "model": model_status(),
@@ -136,13 +136,47 @@ def task_payload(request_text: str) -> dict:
     return payload
 
 
-def handle_task(body) -> tuple:
+def handle_task(body, api_key=None) -> tuple:
     """Handle an /api/task call. Returns (http_status, payload dict).
 
     body may be a dict (parsed JSON) or a plain string. Accepts the
     request under "task" or "request". A missing or empty request is
     a 400 with a clear message, not a crash.
+
+    api_key is the caller's key (X-BWFP-Key header, "api_key" body
+    field, or ?api_key=... query). The key gate runs first, at the
+    door: when keys are configured (BWFP_API_KEYS set) and the key is
+    missing or wrong, the call halts with the reasoned why — 401, no
+    pipeline run, no growth, no brain call. When no keys are
+    configured the gate is open and the call runs exactly as before.
+    A key carried in the body dict itself is picked up here, so a
+    handler that forgets to pass it still enforces the gate.
     """
+    if api_key is None and isinstance(body, dict):
+        api_key = body.get("api_key")
+    allowed, key_why = check_api_key(api_key)
+    if not allowed:
+        if isinstance(body, str):
+            request_text = body.strip()
+        elif isinstance(body, dict):
+            request_text = str(body.get("task") or body.get("request") or "").strip()
+        else:
+            request_text = ""
+        return 401, {
+            "agent": AGENT,
+            "provider": PROVIDER,
+            "status": "halted",
+            "request": request_text,
+            "answer": "",
+            "why": key_why,
+            "identity": "",
+            "growth_count": 0,
+            "failure_flags": [],
+            "halted_at": "key",
+            "model": model_status(),
+            "resolves_run": 0,
+            "mirror_passes_run": 0,
+        }
     if isinstance(body, str):
         request_text = body.strip()
     elif isinstance(body, dict):

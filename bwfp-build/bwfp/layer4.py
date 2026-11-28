@@ -288,18 +288,18 @@ class ProcessorServer:
         if self.attached_server is not None:
             identity = self.attached_server.send_and_return(identity, trace)
         self.growth_count += 1
-        entry = {
-            "run": self.growth_count,
-            "request": request_summary[:60],
-            "decision": decision[:60],
-        }
+        # The log keeps the run number only. No request or decision
+        # text is stored here: on a warm serverless instance this
+        # object is shared, and user text in it would leak across
+        # callers in later responses (Arena F-01, 2026-11-28).
+        entry = {"run": self.growth_count}
         self.growth_log.append(entry)
         trace.record(
             "L4",
             self.server_brain.guard(
                 f"grew the identity in the processor/server — growth count now {self.growth_count}"
             ),
-            f"processed: {request_summary[:60]}",
+            f"processed run {self.growth_count}",
         )
         return identity, self.growth_count
 
