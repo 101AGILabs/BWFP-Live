@@ -133,7 +133,7 @@ def test_identity_stays_public():
     reset_system()
     payload = identity_payload()
     assert payload["agent"] == "BWFP", payload
-    assert payload["version"] == "bwfp-build-2026-11-28-keys", payload
+    assert payload["version"] == "bwfp-build-2026-11-28-24morals", payload
     _set_keys(None)
 
 

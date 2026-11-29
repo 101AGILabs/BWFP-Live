@@ -12,11 +12,12 @@ the identity and the morals that were digested. Its output goes forward
 to Layer 6 only.
 
 Brain 5's working rule: check the DECISION itself against the identity
-and the eight morals, using the same pattern-based checks as Layer 2
-(one source of truth, bwfp/morals.py). If the decision violates a
-moral, carries no identity, was not digested through all eight morals,
-or tries to cross back over the moat, the reflection fails and the
-pipeline halts here with the reasoned why.
+and the three rows of morals, using the same pattern-based checks as
+Layer 2 (one source of truth, bwfp/morals.py) — two passes, each
+moral's circle in turn. If the decision violates a moral, carries no
+identity, was not digested through all eight morals, or tries to cross
+back over the moat, the reflection fails and the pipeline halts here
+with the reasoned why.
 
 FIRST PATTERN-BASED IMPLEMENTATION. The reflection checks are pattern
 matching only. They are not proven, not tested live, and they prove
@@ -117,11 +118,12 @@ class Layer5:
                     "to Layer 4, so the decision stops here."
                 ),
             )
-        # The decision itself is checked against the eight morals, with
-        # the same checks Layer 2 used on the request. A decision
-        # against a moral does not pass the mirror. Mirror mode skips
-        # the noun triggers that merely describe a violation, so
-        # explaining a failure does not halt.
+        # The decision itself is checked against the three rows of
+        # morals, with the same checks Layer 2 used on the request —
+        # two passes, each moral's circle in turn. A decision against
+        # a moral does not pass the mirror. Mirror mode skips the noun
+        # triggers that merely describe a violation, so explaining a
+        # failure does not halt.
         for verdict in check_all_morals(packet.decision, for_mirror=True):
             if verdict.verdict == "violation":
                 raise Halt(
