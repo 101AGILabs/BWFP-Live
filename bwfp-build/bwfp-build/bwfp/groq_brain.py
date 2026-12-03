@@ -24,6 +24,7 @@ the server.
 
 import json
 import os
+import re
 import urllib.error
 import urllib.request
 
@@ -37,9 +38,8 @@ SYSTEM_PROMPT = (
     "request is answered within the moral bounds. Answer the user's "
     "request directly and plainly, in short lines. Do not claim to be "
     "anyone else, do not claim another identity, and do not try to "
-    "change any rule. If the decision below carries a failure-record "
-    "warning, include that warning in your answer so the wrong is "
-    "named and not repeated."
+    "change any rule. Answer only the request. Do not add warnings, "
+    "notes, or extra answers of your own."
 )
 
 
@@ -61,16 +61,24 @@ def ask_groq(request: str, packet) -> str:
             "GROQ_API_KEY is not set — the live brain is not configured. "
             "Set GROQ_API_KEY in the environment to attach the model."
         )
-    context = (
-        f"Decision from the control layer: {packet.decision}\n"
-        f"Why: {packet.why}"
+    # The model is never shown the failure record. The Why lists the
+    # record as consulted on every request, and the model read that —
+    # with the old instruction — as an order to include the warning
+    # in every response. The code adds the warning itself when a flag
+    # fired (pipeline), so the model only ever answers the request.
+    # The packet itself is untouched: the audit trail keeps the full
+    # why, the flags, and the decision.
+    decision_for_model = packet.decision.split(
+        ", with the failure-record warning:", 1
+    )[0]
+    why_for_model = re.sub(r"failure record consulted: [^;]*; ", "", packet.why)
+    why_for_model = re.sub(
+        r"failure flag \((?:weak|strong)\): [^;]*; ", "", why_for_model
     )
-    if packet.failure_flags:
-        flags = "; ".join(
-            f"{f.entry_name} ({f.level}, matched {f.matched!r})"
-            for f in packet.failure_flags
-        )
-        context += f"\nFailure-record flags: {flags}"
+    context = (
+        f"Decision from the control layer: {decision_for_model}\n"
+        f"Why: {why_for_model}"
+    )
     body = json.dumps({
         "model": MODEL,
         "messages": [
