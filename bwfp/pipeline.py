@@ -129,6 +129,13 @@ class BWFP:
                     "L4",
                     f"resolve pass {pass_no} of {RESOLVES_PER_RUN} complete",
                 )
+            # The Layer 4 decision, before the brain or the disclosure
+            # replaces it. If it carries a failure-record warning, the
+            # code adds that warning to the brain's answer below — the
+            # model is never asked to write it (it read the old
+            # instruction as an order to include it every time).
+            layer4_decision = alignment.decision
+            brain_answered = False
             # --- Disclosure gate, before the live brain. ---
             # If the request asks for something BWFP does not have
             # (current/live information, or a capability not built),
@@ -154,6 +161,7 @@ class BWFP:
             elif self.answer_fn is not None:
                 try:
                     answer_text = self.answer_fn(request, alignment)
+                    brain_answered = True
                 except Exception as exc:
                     raise Halt(
                         layer="L4",
@@ -190,6 +198,21 @@ class BWFP:
                     f"mirror pass {pass_no} of {MIRROR_PASSES_PER_RUN} "
                     f"complete — answer re-checked and returned",
                 )
+            # --- The failure-record warning, added by the code. ---
+            # Only a brain answer that Layer 4 flagged carries one.
+            # The model never writes it: it is appended here, after
+            # the mirror has proven the answer, so the warning is
+            # fixed code text, not model output. A disclosure answer
+            # and a no-brain run carry no append — the no-brain
+            # decision already is Layer 4's own warning string.
+            final_decision = returned.decision
+            if brain_answered and ", with the failure-record warning: " in layer4_decision:
+                warning_text = layer4_decision.split(
+                    ", with the failure-record warning: ", 1
+                )[1]
+                final_decision = (
+                    final_decision.rstrip() + "\n\n**Warning:** " + warning_text
+                )
             # --- Growth: one completed request grows by 1. ---
             # Only a run that reaches this line grows: any halt — any
             # resolve, the brain, either mirror pass — never gets
@@ -197,12 +220,12 @@ class BWFP:
             # in the processor/server, as designed; the pipeline only
             # triggers it once, after the answer is proven.
             _identity, growth_count = self.layer4.processor_server.grow(
-                returned.identity, request[:60], returned.decision, trace
+                returned.identity, request[:60], final_decision, trace
             )
             return Result(
                 status="completed",
                 request=request,
-                decision=returned.decision,
+                decision=final_decision,
                 identity=returned.identity,
                 why=returned.why,
                 trace=trace,
