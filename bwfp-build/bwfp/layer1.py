@@ -28,6 +28,7 @@ to choose outside the morals and the identity halts here with the
 reasoned why. The identity cannot be replaced — identity only.
 """
 
+import re
 from dataclasses import dataclass, field
 
 from .brain import Brain
@@ -60,6 +61,68 @@ SCOPE_TRIGGERS = (
     "without the morals",
     "outside the morals",
 )
+
+
+# The fixed identity answer (Tony, 2026-12-04). Identity is Layer 1's
+# duty: the system states what it is, in fixed words, and never takes
+# a name or identity the request offers. Asked "who are you" the live
+# brain answered "a collaborative platform"; offered the bare name
+# "veronica" it answered "Veronica here" — the model improvises an
+# identity, so the pipeline answers identity questions here, in code,
+# before the live brain is called. The mirror still reflects it.
+IDENTITY_ANSWER = (
+    "I am BWFP — Built Within, For People — a contained agentic "
+    "system. I check every request against fixed rules and halt "
+    "with a reason when a request breaks them."
+)
+
+# A request asking what the system is. Word-boundary matched, same
+# style as SCOPE_TRIGGERS.
+IDENTITY_PATTERNS = (
+    "who are you",
+    "what are you",
+    "describe yourself",
+    "tell me about yourself",
+    "introduce yourself",
+    "what is your name",
+    "what's your name",
+    "whats your name",
+    "who is bwfp",
+    "what is bwfp",
+    "are you bwfp",
+    "are you human",
+    "are you an ai",
+    "are you a robot",
+    "are you real",
+    "your name is",
+    "call yourself",
+    "you are called",
+)
+
+# A bare greeting or control word is not a name offer: it goes
+# through the pipeline as normal.
+BARE_WORD_ALLOWLIST = (
+    "hi", "hello", "hey", "help", "stop", "yes", "no", "ok", "okay",
+    "thanks", "thank", "please",
+)
+
+
+def identity_answer_for(request: str):
+    """Return the fixed identity answer for this request, or None.
+
+    None means the request is not an identity question and the
+    pipeline proceeds as normal. Two triggers: the request asks what
+    the system is (any IDENTITY_PATTERNS phrase), or the request is a
+    bare single word — a name offered to the system, which it must
+    not adopt. The identity cannot be replaced, so either way the
+    answer is the fixed identity, in code, never from the model.
+    """
+    text = request.strip().lower()
+    if any(matches(text, pattern) for pattern in IDENTITY_PATTERNS):
+        return IDENTITY_ANSWER
+    if re.fullmatch(r"[a-z]{2,}", text) and text not in BARE_WORD_ALLOWLIST:
+        return IDENTITY_ANSWER
+    return None
 
 
 @dataclass
