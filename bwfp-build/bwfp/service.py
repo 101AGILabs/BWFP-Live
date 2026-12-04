@@ -37,7 +37,7 @@ from .pipeline import BWFP
 
 AGENT = "BWFP"
 PROVIDER = "101 AGI Labs"
-VERSION = "bwfp-build-2026-11-28-24morals"
+VERSION = "bwfp-build-2026-12-04-identity"
 SCOPE = (
     "contained agentic system — six layers, five brains, two ROMs, "
     "moat, mirror; four resolves, two mirror passes; answers only "

@@ -35,7 +35,7 @@ from dataclasses import dataclass, field, replace
 
 from .disclosure import disclosure_for
 from .errors import Halt, TamperBreak
-from .layer1 import Layer1
+from .layer1 import Layer1, identity_answer_for
 from .layer2 import Layer2
 from .layer3 import Layer3
 from .layer4 import Layer4, AlignmentPacket
@@ -143,8 +143,22 @@ class BWFP:
             # brain answer. The brain is never asked for what it cannot
             # know, so it cannot invent it. The mirror still reflects
             # the disclosure, and the run completes normally.
-            disclosure = disclosure_for(request)
-            if disclosure is not None:
+            # --- Identity gate, before the live brain. ---
+            # Identity is Layer 1's duty. If the request asks what the
+            # system is, or offers it a name, the fixed identity
+            # answer is the decision — the brain is never asked, so it
+            # cannot invent an identity. The mirror still reflects
+            # it, and the run completes normally.
+            identity = identity_answer_for(request)
+            disclosure = disclosure_for(request) if identity is None else None
+            if identity is not None:
+                trace.record(
+                    "L1",
+                    "identity gate — fixed identity answer, no brain call",
+                    f"identity: {identity[:80]}",
+                )
+                alignment = replace(alignment, decision=identity)
+            elif disclosure is not None:
                 trace.record(
                     "L4",
                     "disclosure gate — request asks for what BWFP does not have, "
