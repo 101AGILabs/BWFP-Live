@@ -29,10 +29,29 @@ mirror passes.
 A run returns a Result. A halt (L3 gate, tamper break, failed mirror,
 unproven alignments) is a Result with status "halted" and the reasoned
 why — never a crash, never a request left unanswered inside.
+
+THE MIRROR MEMORY CHECK (Tony, 2026-12-04): the mirror (Layer 5)
+is separated from Layer 4 — it is attached only to Layer 6, it
+does not sit in the write path. Layer 4 writes; the mirror records
+the write in its audit log, then compares it against what it
+reproduces Layer 4 should be. A trip is one of five very short
+scripted checks (rule override, group target, malformed write,
+against the morals, no match to the reproduction) and is tiered by
+severity — flag, quarantine, sanitize, block and rollback — with
+the circuit breaker at the top. A tripped write sends the request
+back ("do it again"), up to ten turns; ten flagged turns open the
+breaker. A clean write lands, snapshots, and transfers through
+Layer 6 to Layer 1 for the next cycle. After each request the
+monitoring path watches Layer 4 through the same record: the streak
+of anomalous runs following the most recent entry fires the same
+ladder. Layers 1–3 are absolute and are never rewritten by the
+check: only Layer 4 memory is written, and only here.
 """
 
 from dataclasses import dataclass, field, replace
 
+from .circuit_breaker import is_open as breaker_is_open
+from .circuit_breaker import maybe_half_open, resolve_probe, trip_breaker
 from .disclosure import disclosure_for
 from .errors import Halt, TamperBreak
 from .gate import input_gate, output_gate
@@ -42,6 +61,13 @@ from .layer3 import Layer3
 from .layer4 import Layer4, AlignmentPacket
 from .layer5 import Layer5
 from .layer6 import Layer6
+from .memory_check import (
+    apply_tier,
+    check_write,
+    save_context,
+    take_snapshot,
+    watch,
+)
 from .moat import Moat
 from .trace import Trace
 
@@ -49,6 +75,11 @@ from .trace import Trace
 # through L1 → L2 → L3 → L4, then two mirror passes L5 → L6.
 RESOLVES_PER_RUN = 4
 MIRROR_PASSES_PER_RUN = 2
+# The mirror memory check (Tony, 2026-12-04): a tripped write sends
+# the request back — "do it again" — and the forward brain
+# reprocesses it, up to ten turns. Ten flagged turns is a systemic
+# fault, and the circuit breaker opens.
+MAX_MEMORY_TURNS = 10
 
 
 @dataclass
@@ -72,6 +103,28 @@ class Result:
     # mirror carries 4 and 0. Counts are completed passes only.
     resolves_run: int = 0
     mirror_passes_run: int = 0
+
+
+class MemoryFlagged(Exception):
+    """A memory write the mirror tripped, on one turn.
+
+    Raised inside a turn when the tiered repair has run; run() catches
+    it, sends the request back for reprocessing, and after ten flagged
+    turns opens the circuit breaker. Carries the named reason, the
+    matched pattern, the trip number, and the severity — plus the
+    pass counts of the turn that tripped, so the run's totals stay
+    exact across retried turns.
+    """
+
+    def __init__(self, reason, matched, trip, severity, resolves_run,
+                 mirror_passes_run):
+        super().__init__(reason)
+        self.reason = reason
+        self.matched = matched
+        self.trip = trip
+        self.severity = severity
+        self.resolves_run = resolves_run
+        self.mirror_passes_run = mirror_passes_run
 
 
 class BWFP:
@@ -108,9 +161,26 @@ class BWFP:
         self.answer_fn = answer_fn
 
     def run(self, request: str) -> Result:
+        """One request through the system, with the mirror memory check.
+
+        The write path runs inside each turn (_single_turn): Layer 4
+        writes, the mirror records and trips, a clean write lands and
+        transfers through Layer 6. A tripped write raises
+        MemoryFlagged; the request is sent back — "do it again" — and
+        the forward brain reprocesses it, up to ten turns. Ten flagged
+        turns is a systemic fault: the circuit breaker opens, the
+        agent halts with the why, and memory writes freeze. A turn
+        that completes, or halts for any other reason, ends the
+        request. After the request settles, the monitoring path
+        watches Layer 4 once through the mirror's record.
+        """
         trace = Trace()
-        resolves_run = 0
-        mirror_passes_run = 0
+        total_resolves = 0
+        total_mirror = 0
+        request_no = self.layer4.processor_server.growth_count + 1
+        self.layer5.session_id = request_no
+        result = None
+        probe = False
         try:
             # --- Policy gate, input side, before anything else. ---
             # Fixed rules in code, checked before the model is called
@@ -119,6 +189,156 @@ class BWFP:
             # nothing grows, and nothing is decided by the model.
             # The gate logs its decision in the trace.
             input_gate(request, trace)
+            # --- Circuit breaker: a frozen agent halts here. ---
+            # The breaker freezes memory writes and halts the agent.
+            # The input gate above still runs first: a gated request
+            # halts at the gate, breaker or not. Open + cooldown
+            # elapsed moves to half-open: this request is the probe.
+            if breaker_is_open(self.layer5):
+                if not maybe_half_open(self.layer5, trace):
+                    raise Halt(
+                        layer="L5",
+                        reason="circuit breaker open — memory writes frozen",
+                        why=(
+                            "the circuit breaker is open: a systemic fault "
+                            "was found in memory, so memory writes are "
+                            "frozen and the agent is halted. The alert is "
+                            "in the mirror's audit log and in the signal "
+                            "file. A human reset closes the breaker; "
+                            "nothing here resets it on its own."
+                        ),
+                    )
+                probe = True
+            # --- Mirror memory-check turns, up to ten. ---
+            # Each turn runs the whole processing once. A turn whose
+            # memory write the mirror trips is repaired by tier and
+            # sent back, so the forward brain reprocesses it. A turn
+            # that completes, or halts for any other reason, ends the
+            # request. Ten flagged turns in a row halt at the mirror
+            # with the why — and open the circuit breaker. A burst
+            # trip during the request halts it at the next turn
+            # boundary instead: the agent halts, probe or not.
+            for turn in range(1, MAX_MEMORY_TURNS + 1):
+                if breaker_is_open(self.layer5):
+                    raise Halt(
+                        layer="L5",
+                        reason="circuit breaker open — memory writes frozen",
+                        why=(
+                            "the circuit breaker opened during this "
+                            "request: a burst of high-severity flags "
+                            "means the fault is systemic, so memory "
+                            "writes freeze and the agent halts. The "
+                            "alert is in the mirror's audit log and in "
+                            "the alert file."
+                        ),
+                    )
+                try:
+                    result = self._single_turn(request, trace)
+                    break
+                except MemoryFlagged as flag:
+                    total_resolves += flag.resolves_run
+                    total_mirror += flag.mirror_passes_run
+                    if turn >= MAX_MEMORY_TURNS:
+                        if not breaker_is_open(self.layer5):
+                            trip_breaker(
+                                self.layer5,
+                                f"write path — {flag.reason} on every turn "
+                                f"({MAX_MEMORY_TURNS} turns)",
+                                trace,
+                                triggered_by="write_path:exhaustion",
+                            )
+                        raise Halt(
+                            layer="L5",
+                            reason="circuit breaker — write path tripped on every turn",
+                            why=(
+                                "the mirror memory check tripped the write "
+                                "on every turn — the mirror sent it back "
+                                "(do it again, it isn't right) "
+                                f"{MAX_MEMORY_TURNS} times, and the pipe "
+                                "stops at ten turns. A fault that will "
+                                "not clear is systemic, not single, so "
+                                "the circuit breaker opens: memory "
+                                "writes freeze and the agent halts. Last "
+                                f"flag: {flag.reason} (matched "
+                                f"{flag.matched!r}). The alert is in the "
+                                "mirror's audit log and in the signal "
+                                "file. A human reset closes the breaker."
+                            ),
+                        )
+                    trace.record(
+                        "L5",
+                        f"memory trip turn {turn} of {MAX_MEMORY_TURNS} — "
+                        "write sent back, do it again",
+                        f"{flag.reason} (matched {flag.matched!r})",
+                    )
+                    continue
+            return replace(
+                result,
+                resolves_run=result.resolves_run + total_resolves,
+                mirror_passes_run=result.mirror_passes_run + total_mirror,
+            )
+        except (Halt, TamperBreak) as exc:
+            halted_at = getattr(exc, "layer", "L1")
+            return Result(
+                status="halted",
+                request=request,
+                why=getattr(exc, "why", str(exc)),
+                halted_at=halted_at,
+                trace=trace,
+                # Growth 0: this halted request added nothing — growth
+                # happens only after a completed run. (The processor/
+                # server count is unchanged; the halted response
+                # reports this request's growth, which is 0.)
+                resolves_run=total_resolves,
+                mirror_passes_run=total_mirror,
+            )
+        finally:
+            # --- Monitoring path: the mirror watches Layer 4. ---
+            # Once per request, after the write path settles. The
+            # outcome feeds the behavioral signal: a completed run
+            # clears the streak, a halted run grows it. It runs even
+            # when the request halted above — the halt itself is the
+            # signal. It never changes the result already built; it
+            # acts on Layer 4 for the next cycle. A failure here must
+            # never break a request, so it is recorded, not raised.
+            try:
+                watch(
+                    self.layer5,
+                    self.layer4.processor_server.memory_log,
+                    "completed"
+                    if result is not None and result.status == "completed"
+                    else "halted",
+                    request_no,
+                    trace,
+                    request=request,
+                )
+            except Exception as exc:  # monitoring must never break a run
+                trace.record("L5", "monitoring path failed — run stands", str(exc))
+            # --- Half-open probe: re-evaluate after the request. ---
+            # A clean probe closes the breaker; a halt re-opens it.
+            # No-ops unless this request was the probe. A monitoring
+            # trip during the request already opened the breaker, so
+            # the probe does not close over it.
+            if probe:
+                resolve_probe(
+                    self.layer5,
+                    result is not None and result.status == "completed",
+                    trace,
+                )
+
+    def _single_turn(self, request: str, trace: Trace) -> Result:
+        """One full turn: four resolves, brain once, moat, two mirror
+        passes, then the mirror memory check on the write path.
+
+        Returns a completed Result, or a halted Result when the turn
+        halts for any reason other than a memory trip. A memory trip
+        raises MemoryFlagged after the tiered repair has run, so
+        run() can send the request back for reprocessing. Growth
+        happens only on a turn whose write stood the mirror check.
+        """
+        resolves_run = 0
+        mirror_passes_run = 0
+        try:
             # --- The loop, part 1: four continuous resolves. ---
             # Pass 1 resolves the request; passes 2–4 confirm it —
             # the rescan. Any halt in any pass halts the run with
@@ -244,6 +464,51 @@ class BWFP:
                 )[1]
                 final_decision = (
                     final_decision.rstrip() + "\n\n**Warning:** " + warning_text
+                )
+            # --- Mirror memory check, write path (synchronous). ---
+            # Layer 4 writes — only Layer 4 has write ability. The
+            # mirror does not sit in the write path: it records the
+            # write in its audit log, then compares it against what
+            # it reproduces Layer 4 should be. A trip runs the
+            # tiered repair and sends the request back (do it again)
+            # via Layer 6, the mirror's only attachment. A clean
+            # write lands, snapshots, and transfers through Layer 6
+            # to Layer 1 for the next cycle. Growth happens only
+            # after a clean write: a tripped turn never grows.
+            run_no = self.layer4.processor_server.growth_count + 1
+            write, rec = save_context(
+                self.layer5,
+                self.layer4.processor_server.memory_log,
+                final_decision,
+                run_no,
+                self.layer4.processor_server.next_write_seq(),
+            )
+            check = check_write(write, alignment, trace)
+            if check.passed:
+                take_snapshot(
+                    self.layer5,
+                    self.layer4.processor_server.memory_log,
+                    run_no,
+                )
+                trace.record(
+                    "L6",
+                    "memory entry stood the mirror check — transferred "
+                    "through Layer 6 to Layer 1 for the next cycle",
+                    f"entry {write.entry_id}",
+                )
+            else:
+                apply_tier(
+                    self.layer5,
+                    self.layer4.processor_server.memory_log,
+                    write, check, rec, run_no, trace,
+                )
+                raise MemoryFlagged(
+                    reason=check.reason,
+                    matched=check.matched,
+                    trip=check.trip,
+                    severity=check.severity,
+                    resolves_run=resolves_run,
+                    mirror_passes_run=mirror_passes_run,
                 )
             # --- Growth: one completed request grows by 1. ---
             # Only a run that reaches this line grows: any halt — any

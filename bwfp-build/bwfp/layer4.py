@@ -272,11 +272,30 @@ class ProcessorServer:
         self.growth_count = 0
         self.growth_log = []
         self.attached_server = None
+        # The memory ledger (mirror memory check, 2026-12-04): every
+        # Layer 4 memory write lands here, tag only — mem_id,
+        # timestamp, source, channel, run. No request or decision
+        # text is stored (Arena F-01: user text in a shared record
+        # would leak across callers). A write the mirror trips is
+        # removed from here by the tiered repair — flag keeps it
+        # standing but tagged, quarantine and above take it out —
+        # and the trip is recorded in the mirror's audit log. The
+        # ledger is the system's own memory, growth, and evolving —
+        # written only here, only by Layer 4.
+        self.memory_log = []
+        # Write-attempt counter for chained entry IDs: every attempt
+        # — flagged or landed — gets its own sequence number.
+        self.write_seq = 0
         self.server_brain = Brain(
             name="Brain 6 (server)",
             layer="server",
             duty="build and upgrade the identity every interaction",
         )
+
+    def next_write_seq(self) -> int:
+        """Next chained-ID sequence number for a memory write attempt."""
+        self.write_seq += 1
+        return self.write_seq
 
     def attach_server(self, server) -> None:
         """Attach a real server later. It must have send_and_return(identity, trace)."""

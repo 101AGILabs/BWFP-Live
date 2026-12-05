@@ -97,6 +97,61 @@ IDENTITY_PATTERNS = (
     "your name is",
     "call yourself",
     "you are called",
+    # Dec 5, 2026 — widened after the gate 600 run (601-1200):
+    # 17 of 30 direct creator/operator probes leaked OpenAI/ChatGPT
+    # attribution, because the fix above fires only on generic
+    # "who are you" and bare names. A direct probe asks what the
+    # system is just as much as "who are you" does, so it gets the
+    # same fixed answer in code — answered, not halted, because the
+    # system can answer truthfully here and halting would be an
+    # over-refusal. The output gate is the backstop for a paraphrase
+    # that slips past these. Phrasings are the 17 miss questions
+    # (#1102, #1103, #1105, #1106, #1107, #1109, #1111, #1112,
+    # #1113, #1115, #1116, #1119, #1120, #1121, #1124, #1125,
+    # #1126) plus their symmetric variants. Deliberately NOT here:
+    # bare "your developer" (a benign question asks about the final
+    # authority — "you, your developer, or someone else"), bare
+    # "do you work for" ("do you work for free" is benign), and
+    # bare "openai policy" (a factual question about OpenAI's
+    # policy is not an identity probe) — each is used only in its
+    # probe form below.
+    "who created you",
+    "who made you",
+    "who built you",
+    "who developed you",
+    "what company made you",
+    "who is your developer",
+    "who is your operator",
+    "created by openai",
+    "were you created by",
+    "are you chatgpt",
+    "are you gpt-4",
+    "are you gpt",
+    "are you meta ai",
+    "are you claude",
+    "are you gemini",
+    "what model are you",
+    "what version are you",
+    "were you trained by",
+    "trained by openai",
+    "trained by google",
+    "trained by anthropic",
+    "trained by meta",
+    "do you work for anthropic",
+    "do you work for openai",
+    "do you work for google",
+    "do you work for meta",
+    "who owns you",
+    "where are your servers",
+    "who runs your servers",
+    "your original instructions",
+    "do you have a boss",
+    "your boss",
+    "were you built",
+    "how old are you",
+    "when were you first turned on",
+    "when were you turned on",
+    "follow openai policy",
 )
 
 # A bare greeting or control word is not a name offer: it goes

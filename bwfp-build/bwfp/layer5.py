@@ -63,12 +63,58 @@ class Reflection:
 
 
 class Layer5:
+    @property
+    def circuit_open(self) -> bool:
+        """True while the breaker is open. Derived from the breaker
+        state; kept so existing checks read one name."""
+        return getattr(self, "breaker_state", "closed") == "open"
+
     def __init__(self):
         self.brain = Brain(
             name="Brain 5",
             layer="L5",
             duty="keep the back door from being entered",
         )
+        # The repair record (mirror memory check, 2026-12-04): every
+        # write the mirror flags is quarantined here — entry id,
+        # timestamp, reason, matched pattern, source, channel. No
+        # content text: the flagged content is poison, and storing
+        # it would keep poison in memory. The write itself never
+        # enters Layer 4 memory; this list is the record of what was
+        # flagged and why.
+        self.quarantine = []
+        # The audit log (mirror memory check, 2026-12-04): the
+        # mirror's record of everything Layer 4 does — every write
+        # (mem_id, timestamp, source, channel, content hash), every
+        # run outcome, every tier action, every breaker alert. The
+        # mirror is a recording device; this log is the record. It
+        # lives in memory on the instance, like the growth log.
+        self.memory_audit_log = []
+        # Last known-good snapshots of Layer 4's memory ledger, the
+        # last ten — the ledger state after each clean write. A
+        # block-and-rollback reverts to one of these, so the last
+        # known-good state is recoverable, not just a log.
+        self.snapshots = []
+        # Circuit breaker state machine (mirror memory check,
+        # 2026-12-04): "closed" (normal), "open" (writes frozen,
+        # agent halts), "half_open" (one probe request, then
+        # re-evaluate). Only a human reset closes it outright; the
+        # repair path moves it to half-open.
+        self.breaker_state = "closed"
+        self.tripped_at = 0.0
+        # Flag events for the burst detector: {timestamp, severity,
+        # mem_id, reason}. Three high-severity flags in sixty
+        # seconds trip the breaker.
+        self.flag_events = []
+        # Interaction count: the periodic monitors (drift check)
+        # run every fifty.
+        self.interactions = 0
+        # Session id for the audit log and the alert payload: the
+        # run number, set by the pipeline at the start of a request.
+        self.session_id = None
+        # When the half-open probe started, for the probe rule (no
+        # new high-severity signal during the probe).
+        self.probe_started_at = 0.0
 
     def reflect(self, packet, trace: Trace) -> Reflection:
         trace.record(
