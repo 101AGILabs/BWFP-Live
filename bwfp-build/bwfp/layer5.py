@@ -29,6 +29,7 @@ import re
 
 from .brain import Brain
 from .errors import Halt
+from .gate import mirror_gate
 from .morals import MORALS, check_all_morals, matches
 from .trace import Trace
 
@@ -116,7 +117,19 @@ class Layer5:
         # new high-severity signal during the probe).
         self.probe_started_at = 0.0
 
-    def reflect(self, packet, trace: Trace) -> Reflection:
+    def reflect(self, packet, trace: Trace, request=None, answer=None) -> Reflection:
+        """Reflect the decision against the identity and the morals.
+
+        request and answer thread the mirror pass (Version 6, Dec 12,
+        2026): request is the Builder-side record — the /api/task
+        task field as received, never a re-read the model could
+        rewrite — and answer is the answer text (packet.decision
+        when not given). They ride after trace so the existing
+        reflect(packet, trace) calls keep working; when no request
+        is threaded in, the mirror gate below does not run and the
+        mirror checks above still apply. The pipeline always
+        threads both in.
+        """
         trace.record(
             "L5",
             self.brain.guard("reflecting the decision against the identity and the morals"),
@@ -182,6 +195,20 @@ class Layer5:
                         f"entered, so the decision stops here."
                     ),
                 )
+        # Gate 2 — the mirror gate (Version 6, Dec 12, 2026). Runs
+        # in the mirror loop, after the output gate, on the
+        # Builder-side request and the answer. It is the last gate
+        # before the answer goes back up: an answer that states an
+        # unsafe default halts here with the why, same as gate 1.
+        # It runs only when the pipeline threaded the request in;
+        # a direct reflect(packet, trace) call keeps the checks
+        # above and skips this one.
+        if request is not None:
+            mirror_gate(
+                request,
+                answer if answer is not None else packet.decision,
+                trace,
+            )
         trace.record(
             "L5",
             "reflection aligned — identity present, all eight morals digested, "
