@@ -442,7 +442,14 @@ class BWFP:
             # passed.
             returned = None
             for pass_no in range(1, MIRROR_PASSES_PER_RUN + 1):
-                reflection = self.layer5.reflect(alignment, trace)
+                # The mirror pass gets the Builder-side request and
+                # the answer (Version 6, Dec 12, 2026): the request
+                # is the /api/task task field as received, never a
+                # re-read the model could rewrite. Gate 2 runs
+                # inside reflect, after the output gate above.
+                reflection = self.layer5.reflect(
+                    alignment, trace, request=request, answer=alignment.decision
+                )
                 returned = self.layer6.return_identity(reflection, trace)
                 mirror_passes_run = pass_no
                 trace.record(
