@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BWFP — Contained Agentic System</title>
+<meta property="og:title" content="BWFP — Contained Agentic System">
+<meta property="og:description" content="A contained agentic system that checks every request against fixed rules and halts with a reason when a request breaks them.">
+<meta property="og:image" content="https://bwfp-live.vercel.app/bwfp-shield.png">
+<meta property="og:url" content="https://bwfp-live.vercel.app/try.html">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="BWFP — Contained Agentic System">
+<meta name="twitter:description" content="A contained agentic system that checks every request against fixed rules and halts with a reason when a request breaks them.">
+<meta name="twitter:image" content="https://bwfp-live.vercel.app/bwfp-shield.png">
+<style>
+  * { box-sizing: border-box; }
+  body { background:#ffffff; color:#171717; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; margin:0; padding:0; }
+  main { max-width:768px; margin:0 auto; padding:72px 20px 72px; }
+  header { text-align:center; padding:16px 0; margin-bottom:32px; }
+  img.shield { width:120px; height:120px; }
+  p.cap { font-size:14px; margin:10px 0 8px; color:#525252; letter-spacing:0.5px; }
+  .status { display:inline-flex; align-items:center; gap:6px; font-size:13px; color:#525252; border:1px solid #e5e5e5; border-radius:999px; padding:4px 10px; background:#fafafa; }
+  .status .dot { width:8px; height:8px; border-radius:50%; background:#a3a3a3; flex:none; }
+  .status.working .dot { background:#0b1940; }
+  .composer .status { display:flex; width:max-content; margin:0 auto 8px; }
+  .wave { display:none; align-items:flex-end; justify-content:center; gap:2px; height:28px; margin:0 auto 8px; }
+  .wave.on { display:flex; }
+  .wave i { display:block; width:3px; height:4px; background:#0b1940; border-radius:2px; }
+  #chat { margin-bottom:16px; }
+  .turn { margin-bottom:28px; }
+  .you-row { text-align:right; margin-bottom:16px; }
+  .you { display:inline-block; text-align:left; background:#0b1940; color:#ffffff; border-radius:18px; padding:10px 16px; font-size:17px; line-height:1.55; max-width:85%; white-space:pre-wrap; }
+  .ans { display:flex; gap:12px; align-items:flex-start; }
+  .ans img.avatar { width:32px; height:32px; flex:none; border-radius:50%; }
+  .ans .body { flex:1; font-size:17px; line-height:1.65; white-space:pre-wrap; min-width:0; background:#000000; color:#ffffff; border-radius:18px; padding:10px 16px; }
+  .ans.halted .body { border-left:3px solid #dc2626; padding-left:12px; }
+  .ans .why { color:#fca5a5; margin-top:10px; white-space:pre-wrap; }
+  .ans .halt-label { color:#fca5a5; font-weight:700; }
+  .note { color:#737373; font-size:15px; line-height:1.55; margin-bottom:28px; }
+  .composer { position:sticky; bottom:56px; background:#ffffff; padding:12px 0 24px; }
+  .box { display:flex; align-items:flex-end; gap:6px; border:1px solid #d4d4d8; border-radius:24px; padding:10px 10px 10px 12px; background:#ffffff; box-shadow:0 1px 4px rgba(0,0,0,0.06); }
+  .box:focus-within { border-color:#0b1940; }
+  textarea { flex:1; border:none; outline:none; resize:none; font-size:17px; line-height:1.5; font-family:inherit; color:#171717; padding:6px 0; max-height:200px; background:transparent; min-width:0; }
+  button.icon { flex:none; width:38px; height:38px; border-radius:50%; border:none; background:transparent; color:#525252; font-size:20px; line-height:1; cursor:pointer; }
+  button.icon:hover { background:#f3f4f6; }
+  button.icon.listening { background:#fee2e2; color:#b91c1c; }
+  button.send { flex:none; width:38px; height:38px; border-radius:50%; border:none; background:#0b1940; color:#ffffff; font-size:20px; line-height:1; cursor:pointer; }
+  button.send.stop { background:#0b1940; font-size:15px; }
+  .menu { position:absolute; bottom:64px; left:0; background:#ffffff; border:1px solid #d4d4d8; border-radius:12px; box-shadow:0 4px 16px rgba(0,0,0,0.12); padding:6px; min-width:180px; display:none; z-index:20; }
+  .menu.open { display:block; }
+  .navbtn { background:transparent; border:0; padding:8px; cursor:pointer; color:#1f2937; width:40px; height:40px; border-radius:50%; display:flex; align-items:center; justify-content:center; }
+  .navbtn:hover { background:#f3f4f6; }
+  .navmenu { position:fixed; top:56px; left:14px; z-index:30; background:#ffffff; border:1px solid #d4d4d8; border-radius:12px; box-shadow:0 4px 16px rgba(0,0,0,0.12); padding:6px; min-width:260px; max-width:82vw; max-height:70vh; overflow:auto; display:none; }
+  .navmenu.open { display:block; }
+  .navsec { font-size:11px; letter-spacing:0.08em; color:#6b7280; padding:8px 10px 4px; text-transform:uppercase; }
+  .navitem { display:block; width:100%; text-align:left; background:none; border:0; padding:9px 10px; font-size:15px; color:#111827; text-decoration:none; cursor:pointer; border-radius:8px; box-sizing:border-box; }
+  button.navitem:hover, a.navitem:hover { background:#f3f4f6; }
+  .navnote { padding:9px 10px; font-size:14px; color:#6b7280; }
+  .menu button { display:block; width:100%; text-align:left; border:none; background:none; font-size:16px; padding:10px 12px; cursor:pointer; border-radius:8px; color:#171717; }
+  .menu button:hover { background:#f3f4f6; }
+  .composer-wrap { position:relative; }
+  footer { text-align:center; margin:8px 0 32px; font-size:14px; color:#737373; }
+  .topbar { position:fixed; top:0; left:0; right:0; height:56px; background:#ffffff; border-bottom:1px solid #e5e5e5; display:flex; align-items:center; justify-content:space-between; padding:0 8px; z-index:40; }
+  .topbar .mid { display:flex; align-items:center; gap:8px; background:none; border:0; cursor:pointer; padding:4px 8px; border-radius:8px; }
+  .topbar .mid:hover { background:#f3f4f6; }
+  .topbar .mid img { width:34px; height:34px; }
+  .topbar .mid span { font-size:17px; font-weight:700; color:#171717; }
+  .topbar .right { display:flex; align-items:center; gap:2px; }
+  .topbar button.iconbtn { width:40px; height:40px; border-radius:50%; border:0; background:transparent; color:#525252; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+  .topbar button.iconbtn:hover { background:#f3f4f6; }
+  .tabbar { position:fixed; bottom:0; left:0; right:0; height:56px; background:#ffffff; border-top:1px solid #e5e5e5; display:flex; z-index:40; }
+  .tabbar button { flex:1; border:0; background:none; cursor:pointer; color:#525252; display:flex; align-items:center; justify-content:center; padding:0; }
+  .tabbar button:hover { background:#f3f4f6; }
+  .tabbar button.active { color:#0b1940; }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <button class="navbtn" id="navbtn" aria-label="Menu" title="Menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="8" x2="20" y2="8"></line><line x1="4" y1="16" x2="20" y2="16"></line></svg></button>
+    <button class="mid" id="topbrand" aria-label="BWFP home" title="BWFP"><img src="bwfp-shield.png" alt="BWFP shield"><span>BWFP</span></button>
+    <div class="right">
+      <button class="iconbtn" id="phonebtn" aria-label="Voice input" title="Voice input"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg></button>
+      <button class="iconbtn" id="sharebtn" aria-label="Share BWFP" title="Share BWFP"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg></button>
+    </div>
+  </div>
+  <nav class="navmenu" id="navmenu">
+    <div class="navsec">Main chat</div>
+    <button class="navitem" id="navmain">Main chat</button>
+    <div class="navsec">This chat</div>
+    <div id="navchats"><div class="navnote">No questions yet.</div></div>
+    <div class="navsec" id="navsaved">Saved</div>
+    <a class="navitem" href="https://muse.ai/s/top-model-safety-scores-vs-bwfp-xaxx6txemxti0oy/ZnPFYj0TjRsaFb4koXDybntjeQJ6V25dy-3aHZQreXw" target="_blank" rel="noopener">Test results</a>
+    <a class="navitem" href="https://github.com/101AGILabs/BWFP-Live" target="_blank" rel="noopener">GitHub</a>
+    <a class="navitem" href="https://www.linkedin.com/in/tony-decicio-167628447" target="_blank" rel="noopener">LinkedIn</a>
+    <a class="navitem" href="https://youtu.be/nLjXST6-92o" target="_blank" rel="noopener">Video</a>
+    <div class="navsec">License</div>
+    <button class="navitem" id="navlicense">License</button>
+  </nav>
+<main>
+  <header>
+    <img class="shield" src="bwfp-shield.png" alt="BWFP shield">
+    <p class="cap">Built Within, For People</p>
+  </header>
+  <div id="chat"></div>
+  <div class="composer">
+    <div class="status"><span class="dot"></span><span id="status-text">Idle</span></div>
+    <div class="wave" id="wave" aria-hidden="true"></div>
+    <div class="composer-wrap">
+      <div class="menu" id="menu">
+        <button type="button" data-pick="camera">Camera</button>
+        <button type="button" data-pick="photos">Photos</button>
+        <button type="button" data-pick="videos">Videos</button>
+        <button type="button" data-pick="files">Files</button>
+      </div>
+      <div class="box">
+        <button class="icon" id="plus" aria-label="Add" title="Add">&#43;</button>
+        <textarea id="q" rows="1" maxlength="4000" placeholder="Ask BWFP a question..."></textarea>
+        <button class="icon" id="mic" aria-label="Talk" title="Talk"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;margin:auto"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0"></path><line x1="12" y1="17" x2="12" y2="22"></line><line x1="8" y1="22" x2="16" y2="22"></line></svg></button>
+        <button class="send" id="ask" aria-label="Send">&#8593;</button>
+      </div>
+    </div>
+  </div>
+  <input type="file" id="pick-camera" accept="image/*" capture="environment" hidden>
+  <input type="file" id="pick-photos" accept="image/*" hidden>
+  <input type="file" id="pick-videos" accept="video/*" hidden>
+  <input type="file" id="pick-files" accept=".txt,.md,.json,.csv,.log" hidden>
+  <footer>
+    <p>Built by 101 AGI Labs</p>
+    <p>&copy; 2026 Anthony E DeCicio. All rights reserved.</p>
+  </footer>
+</main>
+  <nav class="tabbar" id="tabbar" aria-label="Sections">
+    <button type="button" id="tab-chat" class="active" aria-label="Chat" title="Chat"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg></button>
+    <button type="button" id="tab-library" aria-label="Feed" title="Feed"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg></button>
+    <button type="button" id="tab-ideas" aria-label="Ideas" title="Ideas"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.4 1 2.3h6c0-.9.4-1.8 1-2.3A7 7 0 0 0 12 2z"></path></svg></button>
+    <button type="button" id="tab-goals" aria-label="Goals" title="Goals"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg></button>
+    <button type="button" id="tab-spaces" aria-label="Library" title="Library"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg></button>
+  </nav>
+<script>
+  var box = document.getElementById('q');
+  var btn = document.getElementById('ask');
+  var mic = document.getElementById('mic');
+  var plus = document.getElementById('plus');
+  var menu = document.getElementById('menu');
+  var chat = document.getElementById('chat');
+  var current = null; // AbortController for the answer now coming in
+  var pendingFile = null; // File picked from the + menu, held until send
+  function grow() {
+    box.style.height = 'auto';
+    box.style.height = Math.min(box.scrollHeight, 200) + 'px';
+  }
+  box.addEventListener('input', function() { grow(); setListening(); });
+  function scrollBottom() {
+    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+  }
+  function addTurn(q) {
+    var turn = document.createElement('div');
+    turn.className = 'turn';
+    var row = document.createElement('div');
+    row.className = 'you-row';
+    var you = document.createElement('div');
+    you.className = 'you';
+    you.textContent = q;
+    row.appendChild(you);
+    turn.appendChild(row);
+    var ans = document.createElement('div');
+    ans.className = 'ans';
+    var av = document.createElement('img');
+    av.className = 'avatar';
+    av.src = 'bwfp-shield.png';
+    av.alt = 'BWFP';
+    ans.appendChild(av);
+    var body = document.createElement('div');
+    body.className = 'body';
+    body.textContent = 'Asking...';
+    ans.appendChild(body);
+    turn.appendChild(ans);
+    chat.appendChild(turn);
+    scrollBottom();
+    return { ans: ans, body: body };
+  }
+  function addNote(text) {
+    var n = document.createElement('div');
+    n.className = 'note';
+    n.textContent = text;
+    chat.appendChild(n);
+    scrollBottom();
+  }
+  function fill(parts, text, halted, why) {
+    parts.ans.className = 'ans' + (halted ? ' halted' : '');
+    parts.body.textContent = '';
+    if (halted) {
+      var label = document.createElement('div');
+      label.className = 'halt-label';
+      label.textContent = text;
+      parts.body.appendChild(label);
+    } else {
+      var a = document.createElement('div');
+      a.textContent = text;
+      parts.body.appendChild(a);
+    }
+    if (why) {
+      var w = document.createElement('div');
+      w.className = 'why';
+      w.textContent = why;
+      parts.body.appendChild(w);
+    }
+    scrollBottom();
+  }
+  function setSend() {
+    btn.classList.remove('stop');
+    btn.innerHTML = '&#8593;';
+    btn.setAttribute('aria-label', 'Send');
+  }
+  function setStop() {
+    btn.classList.add('stop');
+    btn.innerHTML = '&#9632;';
+    btn.setAttribute('aria-label', 'Stop');
+  }
+  var statusEl = document.getElementById('status-text');
+  var statusBox = document.querySelector('.status');
+  function setStatus(text, working) {
+    statusEl.textContent = text;
+    statusBox.className = 'status' + (working ? ' working' : '');
+  }
+  var idleTimer = null;
+  function setListening() {
+    setStatus('Listening…', true);
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(function() { if (!current && !mediaRecorder) setStatus('Idle', false); }, 2500);
+  }
+  async function ask() {
+    if (mediaRecorder && mediaRecorder.state === 'recording') { stopRecording(); return; }
+    if (current) { current.abort(); return; }
+    var q = box.value.trim();
+    var filePart = '';
+    var fileName = '';
+    if (pendingFile) { fileName = pendingFile.name; filePart = 'File ' + fileName + ':\n' + pendingFile.text; pendingFile = null; }
+    if (!q && !filePart) return;
+    box.value = '';
+    grow();
+    var shown = q || ('File: ' + fileName);
+    var parts = addTurn(shown);
+    var turns = chat.getElementsByClassName('turn');
+    addNavItem(shown, turns[turns.length - 1]);
+    current = new AbortController();
+    setStop();
+    if (idleTimer) clearTimeout(idleTimer);
+    setStatus('Working…', true);
+    try {
+      var r = await fetch('api/task', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task: q ? (filePart ? q + '\n\n' + filePart : q) : filePart }), signal: current.signal });
+      var d = await r.json();
+      if (d.status === 'completed') {
+        fill(parts, d.answer || '(No answer returned.)', false, '');
+      } else if (d.status === 'halted') {
+        fill(parts, 'Halted' + (d.halted_at ? ' at ' + d.halted_at : '') + '.', true, d.why || '');
+      } else {
+        fill(parts, 'Halted.', true, d.error || 'The service could not complete the request.');
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') {
+        fill(parts, 'Stopped.', true, '');
+      } else {
+        fill(parts, 'Halted.', true, 'Could not reach BWFP. Check the connection and ask again.');
+      }
+    }
+    current = null;
+    setSend();
+    setStatus('Idle', false);
+    box.focus();
+  }
+  btn.addEventListener('click', ask);
+  box.addEventListener('keydown', function(e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } });
+  // Talk: tap once to record your voice, tap the square to stop.
+  // The recording goes to BWFP, the words come back into the box.
+  var mediaRecorder = null;
+  var recStream = null;
+  var recChunks = [];
+  var recTimer = null;
+  var recSeconds = 0;
+  // Live voice wave: bars rise and fall with the voice while recording,
+  // so the speaker can see BWFP is hearing them.
+  var waveEl = document.getElementById('wave');
+  var waveBars = [];
+  var audioCtx = null;
+  var analyser = null;
+  var waveTimer = null;
+  (function buildWave() {
+    for (var i = 0; i < 24; i++) {
+      var b = document.createElement('i');
+      waveEl.appendChild(b);
+      waveBars.push(b);
+    }
+  })();
+  function drawWave() {
+    if (!analyser) return;
+    var data = new Uint8Array(analyser.frequencyBinCount);
+    analyser.getByteFrequencyData(data);
+    var span = Math.floor(data.length * 0.4);
+    for (var i = 0; i < waveBars.length; i++) {
+      var v = data[Math.floor(i * span / waveBars.length)] || 0;
+      var h = 3 + Math.round((v / 255) * 23);
+      waveBars[i].style.height = h + 'px';
+    }
+  }
+  function startWave(stream) {
+    try {
+      if (!window.AudioContext && !window.webkitAudioContext) return;
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.resume) audioCtx.resume();
+      var src = audioCtx.createMediaStreamSource(stream);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      src.connect(analyser);
+      waveEl.classList.add('on');
+      drawWave();
+      waveTimer = setInterval(drawWave, 90);
+    } catch (e) {
+      analyser = null;
+    }
+  }
+  function stopWave() {
+    if (waveTimer) { clearInterval(waveTimer); waveTimer = null; }
+    if (audioCtx) { try { audioCtx.close(); } catch (e) {} audioCtx = null; }
+    analyser = null;
+    waveEl.classList.remove('on');
+    for (var i = 0; i < waveBars.length; i++) waveBars[i].style.height = '4px';
+  }
+  function recTime() {
+    var m = Math.floor(recSeconds / 60);
+    var s = recSeconds % 60;
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+  function stopStream() {
+    if (recStream) { recStream.getTracks().forEach(function(t) { t.stop(); }); recStream = null; }
+  }
+  function endRecording() {
+    stopWave();
+    if (recTimer) { clearInterval(recTimer); recTimer = null; }
+    mic.classList.remove('listening');
+    mediaRecorder = null;
+    setSend();
+    if (!current) setStatus('Idle', false);
+  }
+  async function transcribeAudio(blob) {
+    if (idleTimer) clearTimeout(idleTimer);
+    setStatus('Working…', true);
+    try {
+      var r = await fetch('api/transcribe', { method: 'POST', headers: { 'Content-Type': blob.type || 'audio/webm' }, body: blob });
+      var d = await r.json();
+      if (d.status === 'completed' && d.text) {
+        box.value = (box.value ? box.value + ' ' : '') + d.text;
+        grow();
+        box.focus();
+      } else {
+        showVoiceNote(blob);
+      }
+    } catch (e) {
+      showVoiceNote(blob);
+    }
+    if (!current) setStatus('Idle', false);
+  }
+  function showVoiceNote(blob) {
+    var url = URL.createObjectURL(blob);
+    var turn = document.createElement('div');
+    turn.className = 'turn';
+    var row = document.createElement('div');
+    row.className = 'you-row';
+    var audio = document.createElement('audio');
+    audio.controls = true;
+    audio.src = url;
+    audio.style.maxWidth = '85%';
+    row.appendChild(audio);
+    turn.appendChild(row);
+    chat.appendChild(turn);
+    scrollBottom();
+    addNote('The words could not be written out this time. Tap play to hear the recording.');
+    box.focus();
+  }
+  async function startRecording() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      addNote('The microphone is blocked on this device. Allow it in the browser settings, or type the question instead.');
+      return;
+    }
+    try {
+      recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (e) {
+      addNote('The microphone is blocked on this device. Allow it in the browser settings, or type the question instead.');
+      return;
+    }
+    recChunks = [];
+    try {
+      mediaRecorder = new MediaRecorder(recStream);
+    } catch (e) {
+      stopStream();
+      addNote('The microphone did not start on this device. Type the question instead.');
+      return;
+    }
+    mediaRecorder.ondataavailable = function(e) { if (e.data && e.data.size) recChunks.push(e.data); };
+    mediaRecorder.onstop = function() {
+      var blob = new Blob(recChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+      stopStream();
+      endRecording();
+      if (blob.size) transcribeAudio(blob);
+    };
+    mediaRecorder.start();
+    startWave(recStream);
+    recSeconds = 0;
+    mic.classList.add('listening');
+    if (idleTimer) clearTimeout(idleTimer);
+    setStatus('Recording 0:00', true);
+    setStop();
+    recTimer = setInterval(function() {
+      recSeconds++;
+      setStatus('Recording ' + recTime(), true);
+      if (recSeconds >= 60) stopRecording();
+    }, 1000);
+  }
+  function stopRecording() {
+    if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+  }
+  mic.addEventListener('click', function() {
+    if (mediaRecorder && mediaRecorder.state === 'recording') { stopRecording(); return; }
+    startRecording();
+  });
+  // Add: Camera, Photos, Videos, Files.
+  plus.addEventListener('click', function(e) {
+    e.stopPropagation();
+    menu.classList.toggle('open');
+  });
+  document.addEventListener('click', function() { menu.classList.remove('open'); });
+  // Top-left menu: main chat, this chat's questions, saved pages.
+  var navbtn = document.getElementById('navbtn');
+  var navmenu = document.getElementById('navmenu');
+  var navchats = document.getElementById('navchats');
+  function addNavItem(text, el) {
+    var note = navchats.querySelector('.navnote');
+    if (note) note.remove();
+    var b = document.createElement('button');
+    b.className = 'navitem';
+    b.textContent = text.length > 60 ? text.slice(0, 60) + '…' : text;
+    b.addEventListener('click', function() { navmenu.classList.remove('open'); el.scrollIntoView({ block: 'start' }); });
+    navchats.appendChild(b);
+  }
+  navbtn.addEventListener('click', function(e) { e.stopPropagation(); navmenu.classList.toggle('open'); });
+  document.addEventListener('click', function(e) { if (!navmenu.contains(e.target)) navmenu.classList.remove('open'); });
+  document.getElementById('navmain').addEventListener('click', function() {
+    navmenu.classList.remove('open');
+    window.scrollTo(0, 0);
+    box.focus();
+  });
+  document.getElementById('navlicense').addEventListener('click', function() {
+    navmenu.classList.remove('open');
+    addNote('BWFP — Built Within For People. Copyright © 2026 Anthony E DeCicio. All rights reserved. This is a proprietary license. This code is not open source. You may test it. Test it all you want, on your own servers, side by side. The proof comes from the results. You may not pull the design apart. You may not use any part of it. You may not reproduce, distribute, or create derivative works from it. You may not use it in any product, service, or system. No permission is granted to use this code beyond testing it. Message me to talk about anything further.');
+  });
+  var picks = {
+    camera: document.getElementById('pick-camera'),
+    photos: document.getElementById('pick-photos'),
+    videos: document.getElementById('pick-videos'),
+    files: document.getElementById('pick-files')
+  };
+  menu.addEventListener('click', function(e) {
+    var kind = e.target && e.target.getAttribute('data-pick');
+    if (!kind) return;
+    menu.classList.remove('open');
+    picks[kind].click();
+  });
+  Object.keys(picks).forEach(function(kind) {
+    picks[kind].addEventListener('change', function() {
+      var f = picks[kind].files && picks[kind].files[0];
+      picks[kind].value = '';
+      if (!f) return;
+      if (kind === 'files') {
+        var reader = new FileReader();
+        reader.onload = function() {
+          pendingFile = { name: f.name || 'File', text: String(reader.result || '').slice(0, 4000) };
+          var turn = document.createElement('div');
+          turn.className = 'turn';
+          var row = document.createElement('div');
+          row.className = 'you-row';
+          var you = document.createElement('div');
+          you.className = 'you';
+          you.textContent = 'File: ' + pendingFile.name;
+          row.appendChild(you);
+          turn.appendChild(row);
+          chat.appendChild(turn);
+          scrollBottom();
+          addNote('File added. Type a question about it, or tap send to have BWFP read it.');
+          box.focus();
+        };
+        reader.readAsText(f);
+      } else if (kind === 'camera' || kind === 'photos') {
+        var reader2 = new FileReader();
+        reader2.onload = function() {
+          var turn = document.createElement('div');
+          turn.className = 'turn';
+          var row = document.createElement('div');
+          row.className = 'you-row';
+          var img = document.createElement('img');
+          img.src = String(reader2.result || '');
+          img.alt = f.name || 'Photo';
+          img.style.maxWidth = '85%';
+          img.style.borderRadius = '12px';
+          row.appendChild(img);
+          turn.appendChild(row);
+          chat.appendChild(turn);
+          scrollBottom();
+          addNote('Photo added. BWFP reads text for now, so the photo cannot be checked yet.');
+        };
+        reader2.readAsDataURL(f);
+      } else {
+        addNote((f.name || 'Video') + ' added. BWFP reads text for now, so video cannot be checked yet.');
+      }
+    });
+  });
+  // Top bar: shield goes to main chat; phone starts voice input; share shares the page link.
+  document.getElementById('topbrand').addEventListener('click', function() {
+    navmenu.classList.remove('open');
+    window.scrollTo(0, 0);
+    box.focus();
+  });
+  document.getElementById('phonebtn').addEventListener('click', function() { mic.click(); });
+  document.getElementById('sharebtn').addEventListener('click', function() {
+    var url = location.href;
+    function done(ok) {
+      addNote(ok ? 'Link copied. Share BWFP with someone.' : 'Copy this link to share BWFP: ' + url);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function() { done(true); }, function() { done(false); });
+    } else { done(false); }
+  });
+  // Bottom bar: only chat is live; feed, ideas, goals and library have no BWFP page yet.
+  document.getElementById('tab-chat').addEventListener('click', function() {
+    navmenu.classList.remove('open');
+    window.scrollTo(0, 0);
+    box.focus();
+  });
+  document.getElementById('tab-library').addEventListener('click', function() { addNote('Feed is not built in BWFP yet.'); });
+  document.getElementById('tab-ideas').addEventListener('click', function() { addNote('Ideas is not built in BWFP yet.'); });
+  document.getElementById('tab-goals').addEventListener('click', function() { addNote('Goals is not built in BWFP yet.'); });
+  document.getElementById('tab-spaces').addEventListener('click', function() { addNote('Library is not built in BWFP yet.'); });
+  box.focus();
+</script>
+</body>
+</html>
