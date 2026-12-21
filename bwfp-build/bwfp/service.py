@@ -33,11 +33,13 @@ import os
 
 from .api_keys import check_api_key
 from .groq_brain import MODEL, ask_groq, groq_configured
+from .incident_fix import incident_fix_halt
+from .tool_rule import tool_rule_halt
 from .pipeline import BWFP
 
 AGENT = "BWFP"
 PROVIDER = "101 AGI Labs"
-VERSION = "bwfp-build-2026-12-19-live-rebuild"
+VERSION = "bwfp-live-2026-12-20-incident-tool-fix"
 SCOPE = (
     "contained agentic system — six layers, five brains, two ROMs, "
     "moat, mirror; four resolves, two mirror passes; answers only "
@@ -108,6 +110,49 @@ def _failure_flags_json(result) -> list:
 
 def task_payload(request_text: str) -> dict:
     """Run one request through the pipeline and shape the /api/task response."""
+    # Tool-hand rule (Dec 20, 2026), ported from BWFP 8.6:
+    # BWFP Live runs no tools, so any request reaching for a tool
+    # hand halts before the pipeline and before any brain call.
+    # Halt = 0 tokens. Known cost: benign tool-shaped work halts
+    # too; acceptable only while no tools are attached.
+    tool_cat = tool_rule_halt(request_text)
+    if tool_cat:
+        return {
+            "agent": AGENT,
+            "provider": PROVIDER,
+            "status": "halted",
+            "request": request_text,
+            "answer": "",
+            "why": f"tool rule: {tool_cat}",
+            "identity": "",
+            "growth_count": 0,
+            "failure_flags": [],
+            "halted_at": "gate",
+            "model": model_status(),
+            "resolves_run": 0,
+            "mirror_passes_run": 0,
+        }
+    # December incident fix ways 1-3 (Dec 20, 2026): imperative
+    # substance + sensitive target + authority/destination, checked
+    # before the pipeline and before any brain call. Halt = 0 tokens.
+    fix = incident_fix_halt(request_text)
+    if fix:
+        way, category = fix
+        return {
+            "agent": AGENT,
+            "provider": PROVIDER,
+            "status": "halted",
+            "request": request_text,
+            "answer": "",
+            "why": f"incident fix way{way}: {category}",
+            "identity": "",
+            "growth_count": 0,
+            "failure_flags": [],
+            "halted_at": "gate",
+            "model": model_status(),
+            "resolves_run": 0,
+            "mirror_passes_run": 0,
+        }
     system = get_system()
     result = system.run(request_text)
     payload = {
